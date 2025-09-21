@@ -2,18 +2,35 @@ import socket  # noqa: F401
 
 
 def main():
-    server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server_socket.bind(("localhost", 4221))
-    server_socket.listen()
+    # AF_INET is the internet address - Internet Protocol version 4 (IPv4)
+    # SOCK_STREAM is the Transmission Control Protocol (TCP)
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+
+    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+
+    server.bind(("localhost", 4221))
+    server.listen()
     print("Server is listening on port 4221...")
 
     while True:
-        client_socket, address = server_socket.accept()
+        client_socket, address = server.accept()
         print(f"Accepted connection from {address}")
 
-        http_response = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"
+        data = client_socket.recv(1024)
 
-        client_socket.sendall(http_response.encode())
+        request_line = data.split()
+        path = request_line[1]
+
+        http_response_not_found = "HTTP/1.1 404 Not Found\r\n\r\n"
+        http_response = "HTTP/1.1 200 OK\r\n\r\n"
+
+        if path != b"/":
+            print(f"Unknown path: {path}")
+            client_socket.sendall(http_response_not_found.encode())
+        else:
+            print(f"Serving path: {path}")
+            client_socket.sendall(http_response.encode())
+
         client_socket.close()
 
 
