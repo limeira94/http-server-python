@@ -14,31 +14,33 @@ def main():
 
     while True:
         client_socket, address = server.accept()
-        print(f"Accepted connection from {address}")
 
         data = client_socket.recv(1024)
-
         request_line = data.split()
         path = request_line[1].strip(b"/")
-        path_echo = path.startswith(b"echo/")
-        path_user_agent = path.startswith(b"user-agent")
 
         http_response_not_found = "HTTP/1.1 404 Not Found\r\n\r\n"
         http_response = "HTTP/1.1 200 OK\r\n\r\n"
 
-        if path_echo:
-            print(f"Serving path: {path}")
+        if path.startswith(b"echo/"):
             path = path[5:]  # Remove "echo/" prefix
-            print(f"Echoing back: {path}")
             http_response = f"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {len(path)}\r\n\r\n{path.decode()}"
-            print(f"Response: {http_response}")
             client_socket.sendall(http_response.encode() + data)
-        elif path_user_agent:
-            print(f"Serving path: {path}")
-            http_response = f"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {len(path)}\r\n\r\n{path.decode()}"
+            
+        elif path.startswith(b"user-agent"):
+            user_agent = b""
+            for line in data.split(b"\r\n"):
+                if line.lower().startswith(b"user-agent:"):
+                    user_agent = line[len(b"user-agent:") :].strip()
+                    break
+            http_response = f"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {len(user_agent)}\r\n\r\n{user_agent.decode()}"
+            print(f"Response: {http_response}")
+            client_socket.sendall(http_response.encode())
+
         elif path != b"/" and path != b"":
             print(f"Unknown path: {path}")
             client_socket.sendall(http_response_not_found.encode())
+            
         else:
             print(f"Serving path: {path}")
             client_socket.sendall(http_response.encode())
