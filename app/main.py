@@ -19,12 +19,20 @@ def main():
         data = client_socket.recv(1024)
 
         request_line = data.split()
-        path = request_line[1]
+        path = request_line[1].strip(b"/")
+        path_echo = path.startswith(b"echo/")
 
         http_response_not_found = "HTTP/1.1 404 Not Found\r\n\r\n"
         http_response = "HTTP/1.1 200 OK\r\n\r\n"
 
-        if path != b"/":
+        if path_echo:
+            print(f"Serving path: {path}")
+            path = path[5:]  # Remove "echo/" prefix
+            print(f"Echoing back: {path}")
+            http_response = f"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {len(path)}\r\n\r\n{path.decode()}"
+            print(f"Response: {http_response}")
+            client_socket.sendall(http_response.encode() + data)
+        elif path != b"/" and path != b"":
             print(f"Unknown path: {path}")
             client_socket.sendall(http_response_not_found.encode())
         else:
