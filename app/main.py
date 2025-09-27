@@ -8,50 +8,70 @@ import pathlib
 def handle_client(client_socket, address):
     print(f"[NEW CONNECTION] {address} connected.")
     data = client_socket.recv(1024)
-    if data:
-        print(f"[{address}] Received: {data.decode()}")
-        request_line = data.split()
-        path = request_line[1].strip(b"/")
-        print(f"Request line: {request_line}")
-        print(f"Requested path: {path.decode()}")
-        http_response_not_found = "HTTP/1.1 404 Not Found\r\n\r\n"
-        http_response = "HTTP/1.1 200 OK\r\n\r\n"
+    print(f"Data:\n{data}")
+    if not data:
+        return
 
-        if path.startswith(b"echo/"):
-            path = path[5:]  # Remove "echo/" prefix
-            http_response = f"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {len(path)}\r\n\r\n{path.decode()}"
-            client_socket.sendall(http_response.encode() + data)
+    request_parts = data.split(b"\r\n\r\n", 1)
+    print(f"Request parts:\n{request_parts}")
+    request_header_lines = request_parts[0].split(b"\r\n")
+    print(f"Request Header lines:\n{request_header_lines}")
+    request_line = request_header_lines[0].split()
+    print(f"Request Line:\n{request_line}")
 
-        elif path.startswith(b"files/"):
-            file_path = path[6:]
-            local_file_path = pathlib.Path(os.curdir, file_path.decode())
-            print(f"Path to file: {local_file_path}")
-            try:
+    method = request_line[0]
+    path = request_line[1]
+
+    http_response_not_found = "HTTP/1.1 404 Not Found\r\n\r\n"
+    http_response = "HTTP/1.1 200 OK\r\n\r\n"
+
+    if path.startswith(b"/echo/"):
+        path = path[6:]  # Remove "echo/" prefix
+        http_response = f"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {len(path)}\r\n\r\n{path.decode()}"
+        client_socket.sendall(http_response.encode() + data)
+
+    elif path.startswith(b"/files/"):
+        directory = os.curdir
+        file_path = path[7:]
+        local_file_path = pathlib.Path(directory, file_path.decode())
+
+        if method == b"POST":
+            body = request_parts[1]
+            with open(local_file_path, "wb") as f:
+                f.write(body)
+
+            http_response_created = b"HTTP/1.1 201 Created\r\n\r\n"
+            client_socket.sendall(http_response_created)
+
+        elif method == b"GET":
+            if local_file_path.exists():
                 with open(local_file_path, "rb") as f:
                     file_data = f.read()
-                    print(f"File data: {file_data.decode()}")
-                    http_response = f"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {len(file_data)}\r\n\r\n{file_data.decode()}"
-                    client_socket.sendall(http_response.encode())
-            except FileNotFoundError:
+
+                    response = (
+                        f"HTTP/1.1 200 OK\r\n"
+                        f"Content-Type: application/octet-stream\r\n"
+                        f"Content-Length: {len(file_data)}\r\n"
+                        f"\r\n"
+                    ).encode() + file_data
+                    client_socket.sendall(response)
+            else:
                 client_socket.sendall(http_response_not_found.encode())
 
-        elif path.startswith(b"user-agent"):
-            user_agent = b""
-            for line in data.split(b"\r\n"):
-                if line.lower().startswith(b"user-agent:"):
-                    user_agent = line[len(b"user-agent:") :].strip()
-                    break
-            http_response = f"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {len(user_agent)}\r\n\r\n{user_agent.decode()}"
-            print(f"Response: {http_response}")
-            client_socket.sendall(http_response.encode())
+    elif path.startswith(b"/user-agent"):
+        user_agent = b""
+        for line in data.split(b"\r\n"):
+            if line.lower().startswith(b"user-agent:"):
+                user_agent = line[len(b"user-agent:") :].strip()
+                break
+        http_response = f"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {len(user_agent)}\r\n\r\n{user_agent.decode()}"
+        client_socket.sendall(http_response.encode())
 
-        elif path != b"/" and path != b"":
-            print(f"Unknown path: {path}")
-            client_socket.sendall(http_response_not_found.encode())
+    elif path != b"/" and path != b"":
+        client_socket.sendall(http_response_not_found.encode())
 
-        else:
-            print(f"Serving path: {path}")
-            client_socket.sendall(http_response.encode())
+    else:
+        client_socket.sendall(http_response.encode())
 
     client_socket.close()
 
