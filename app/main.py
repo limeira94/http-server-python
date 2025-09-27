@@ -7,18 +7,15 @@ import pathlib
 
 def handle_client(client_socket, address):
     print(f"[NEW CONNECTION] {address} connected.")
+    
     data = client_socket.recv(1024)
-    print(f"Data:\n{data}")
     if not data:
         return
 
     request_parts = data.split(b"\r\n\r\n", 1)
-    print(f"Request parts:\n{request_parts}")
     request_header_lines = request_parts[0].split(b"\r\n")
-    print(f"Request Header lines:\n{request_header_lines}")
     request_line = request_header_lines[0].split()
-    print(f"Request Line:\n{request_line}")
-
+    
     method = request_line[0]
     path = request_line[1]
 
@@ -26,9 +23,15 @@ def handle_client(client_socket, address):
     http_response = "HTTP/1.1 200 OK\r\n\r\n"
 
     if path.startswith(b"/echo/"):
-        path = path[6:]  # Remove "echo/" prefix
-        http_response = f"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {len(path)}\r\n\r\n{path.decode()}"
-        client_socket.sendall(http_response.encode() + data)
+        path = path[6:] 
+        response = (
+            f"HTTP/1.1 200 OK\r\n"
+            f"Content-Type: text/plain\r\n"
+            f"Content-Length: {len(path)}\r\n"
+            f"\r\n"        
+        ).encode() + path
+        
+        client_socket.sendall(response.encode() + data)
 
     elif path.startswith(b"/files/"):
         directory = os.curdir
@@ -64,8 +67,15 @@ def handle_client(client_socket, address):
             if line.lower().startswith(b"user-agent:"):
                 user_agent = line[len(b"user-agent:") :].strip()
                 break
-        http_response = f"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {len(user_agent)}\r\n\r\n{user_agent.decode()}"
-        client_socket.sendall(http_response.encode())
+        
+        response = (
+                    f"HTTP/1.1 200 OK\r\n"
+                    f"Content-Type: text/plain\r\n"
+                    f"Content-Length: {len(user_agent)}\r\n"
+                    f"\r\n"
+                ).encode() + user_agent
+        
+        client_socket.sendall(response.encode())
 
     elif path != b"/" and path != b"":
         client_socket.sendall(http_response_not_found.encode())
